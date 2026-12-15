@@ -1,6 +1,7 @@
 package mysql
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -17,9 +18,19 @@ func TestAccDataSourceRoleGrants(t *testing.T) {
 		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccDefaultRolesBasic + `
+				SkipFunc: skipIfTiDB,
+				Config: testAccRoleGrantsBasic + `
 data "mysql_role_grants" "test" {
-  depends_on = [mysql_default_roles.test]
+  depends_on = [mysql_grant.test]
+}
+`,
+				Check: testAccRoleEdgeExists("data.mysql_role_grants.test", "role_grants"),
+			},
+			{
+				SkipFunc: skipIfNotTiDB,
+				Config: testAccRoleGrantsTiDB + `
+data "mysql_role_grants" "test" {
+  depends_on = [mysql_sql.grant]
 }
 `,
 				Check: testAccRoleEdgeExists("data.mysql_role_grants.test", "role_grants"),
@@ -28,7 +39,64 @@ data "mysql_role_grants" "test" {
 	})
 }
 
-// testAccRoleEdgeExists checks for jdoe@% and role1 from testAccDefaultRolesBasic.
+// testAccRoleGrantsBasic grants role1 to jdoe@%, as in testAccDefaultRolesBasic.
+const testAccRoleGrantsBasic = `
+resource "mysql_role" "role1" {
+  name = "role1"
+}
+
+resource "mysql_user" "test" {
+  user = "jdoe"
+  host = "%"
+}
+
+resource "mysql_grant" "test" {
+  user     = mysql_user.test.user
+  host     = mysql_user.test.host
+  database = ""
+  roles    = [mysql_role.role1.name]
+}
+`
+
+// testAccRoleGrantsTiDB is testAccRoleGrantsBasic in plain SQL: mysql_grant does not
+// handle roles on TiDB.
+const testAccRoleGrantsTiDB = `
+resource "mysql_sql" "role" {
+  name       = "role"
+  create_sql = "CREATE ROLE 'role1'"
+  delete_sql = "DROP ROLE 'role1'"
+}
+
+resource "mysql_sql" "user" {
+  name       = "user"
+  create_sql = "CREATE USER 'jdoe'@'%'"
+  delete_sql = "DROP USER 'jdoe'@'%'"
+}
+
+resource "mysql_sql" "grant" {
+  name       = "grant"
+  create_sql = "GRANT 'role1' TO 'jdoe'@'%'"
+  delete_sql = "REVOKE 'role1' FROM 'jdoe'@'%'"
+  depends_on = [mysql_sql.role, mysql_sql.user]
+}
+`
+
+func skipIfTiDB() (bool, error) {
+	db, err := connectToMySQL(context.Background(), testAccProvider.Meta().(*MySQLConfiguration))
+	if err != nil {
+		return false, err
+	}
+
+	isTiDB, _, _, err := serverTiDB(db)
+	return isTiDB, err
+}
+
+func skipIfNotTiDB() (bool, error) {
+	isTiDB, err := skipIfTiDB()
+	return !isTiDB, err
+}
+
+// testAccRoleEdgeExists checks for jdoe@% and role1.
 func testAccRoleEdgeExists(rn, attr string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		isMariaDB, err := skipIfMariaDB()

@@ -16,6 +16,9 @@ It does not include `PROXY` grants, roles granted to accounts (see
 is partially revoked on one database still shows the global privilege, so the
 output lists what was granted, not the account's effective access.
 
+TiDB is not supported: its `information_schema` has no database, table or column
+privileges.
+
 ## Example Usage
 
 ```hcl

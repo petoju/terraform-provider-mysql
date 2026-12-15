@@ -1,6 +1,7 @@
 package mysql
 
 import (
+	"regexp"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
@@ -8,7 +9,10 @@ import (
 
 func TestAccDataSourceGrants(t *testing.T) {
 	resource.Test(t, resource.TestCase{
-		PreCheck:          func() { testAccPreCheck(t) },
+		PreCheck: func() {
+			testAccPreCheck(t)
+			testAccPreCheckSkipTiDB(t)
+		},
 		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
@@ -24,6 +28,22 @@ func TestAccDataSourceGrants(t *testing.T) {
 					"privileges.0": "INSERT",
 					"privileges.1": "SELECT",
 				}),
+			},
+		},
+	})
+}
+
+func TestAccDataSourceGrants_tidb(t *testing.T) {
+	resource.Test(t, resource.TestCase{
+		PreCheck: func() {
+			testAccPreCheck(t)
+			testAccPreCheckSkipNotTiDB(t)
+		},
+		ProviderFactories: testAccProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config:      `data "mysql_grants" "test" {}`,
+				ExpectError: regexp.MustCompile("mysql_grants is not supported on TiDB"),
 			},
 		},
 	})
