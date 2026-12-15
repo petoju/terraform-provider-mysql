@@ -70,6 +70,14 @@ func ShowGrants(ctx context.Context, d *schema.ResourceData, meta interface{}) d
 		return diag.FromErr(err)
 	}
 
+	isTiDB, _, _, err := serverTiDB(db)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+	if isTiDB {
+		return diag.Errorf("mysql_grants is not supported on TiDB")
+	}
+
 	log.Printf("[DEBUG] SQL: %s", grantsSQL)
 
 	rows, err := db.QueryContext(ctx, grantsSQL)
