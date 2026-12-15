@@ -377,8 +377,12 @@ func Provider() *schema.Provider {
 		},
 
 		DataSourcesMap: map[string]*schema.Resource{
-			"mysql_databases": dataSourceDatabases(),
-			"mysql_tables":    dataSourceTables(),
+			"mysql_databases":     dataSourceDatabases(),
+			"mysql_default_roles": dataSourceDefaultRoles(),
+			"mysql_grants":        dataSourceGrants(),
+			"mysql_role_grants":   dataSourceRoleGrants(),
+			"mysql_tables":        dataSourceTables(),
+			"mysql_users":         dataSourceUsers(),
 		},
 
 		ResourcesMap: map[string]*schema.Resource{
