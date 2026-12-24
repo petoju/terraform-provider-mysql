@@ -197,8 +197,10 @@ func extractIdentAfter(sql string, keyword string) string {
 	if charsetIndex != -1 {
 		charsetIndex += len(keyword)
 		remain := sql[charsetIndex:]
-		spaceIndex := strings.IndexRune(remain, ' ')
-		return remain[:spaceIndex]
+		// MariaDB 13 prints the clauses without a version comment around them,
+		// so the identifier can be the last word of the statement.
+		ident, _, _ := strings.Cut(remain, " ")
+		return ident
 	}
 
 	return ""
