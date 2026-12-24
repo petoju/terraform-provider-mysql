@@ -79,6 +79,43 @@ func TestAccDatabase_collationChange(t *testing.T) {
 	})
 }
 
+func TestExtractIdentAfter(t *testing.T) {
+	tests := []struct {
+		name      string
+		createSQL string
+		charset   string
+		collation string
+	}{
+		{
+			name:      "MySQL 8",
+			createSQL: "CREATE DATABASE `db` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin */ /*!80016 DEFAULT ENCRYPTION='N' */",
+			charset:   "utf8mb4",
+			collation: "utf8mb4_bin",
+		},
+		{
+			name:      "without collation",
+			createSQL: "CREATE DATABASE `db` /*!40100 DEFAULT CHARACTER SET latin1 */",
+			charset:   "latin1",
+		},
+		{
+			name:      "MariaDB 13",
+			createSQL: "CREATE DATABASE `db` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin",
+			charset:   "utf8mb4",
+			collation: "utf8mb4_bin",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := extractIdentAfter(tt.createSQL, defaultCharacterSetKeyword); got != tt.charset {
+				t.Errorf("character set: got %q, want %q", got, tt.charset)
+			}
+			if got := extractIdentAfter(tt.createSQL, defaultCollateKeyword); got != tt.collation {
+				t.Errorf("collation: got %q, want %q", got, tt.collation)
+			}
+		})
+	}
+}
+
 func testAccDatabaseCheckBasic(rn string, name string) resource.TestCheckFunc {
 	return testAccDatabaseCheckFull(rn, name, "utf8mb4", "utf8mb4_bin")
 }
