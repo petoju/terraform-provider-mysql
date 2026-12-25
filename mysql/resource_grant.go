@@ -780,6 +780,12 @@ func ImportGrant(ctx context.Context, d *schema.ResourceData, meta interface{}) 
 // Identifying properties (database, table) are already set either as part of the import id or required properties
 // of the Terraform resource.
 func setDataFromGrant(grant MySQLGrant, d *schema.ResourceData) *schema.ResourceData {
+	// Empty on import.
+	configuredTLSOption := d.Get("tls_option").(string)
+	if configuredTLSOption == "" {
+		configuredTLSOption = "NONE"
+	}
+
 	if tableGrant, ok := grant.(*TablePrivilegeGrant); ok {
 		d.Set("grant", grant.GrantOption())
 		d.Set("tls_option", tableGrant.TLSOption)
@@ -794,6 +800,12 @@ func setDataFromGrant(grant MySQLGrant, d *schema.ResourceData) *schema.Resource
 		d.Set("tls_option", roleGrant.TLSOption)
 	} else {
 		panic("Unknown grant type")
+	}
+
+	// MariaDB and MySQL 5.6 report the REQUIRE clause of the user, which mysql_user manages.
+	// Read it back only for a grant that sets tls_option, else each plan replaces the grant.
+	if strings.EqualFold(configuredTLSOption, "NONE") {
+		d.Set("tls_option", configuredTLSOption)
 	}
 
 	// Only set privileges if there is a delta in the normalized privileges
@@ -953,7 +965,8 @@ func parseDatabaseQualifiedObject(objectRef string) (string, string, error) {
 }
 
 var (
-	kRequireRegex = regexp.MustCompile(`.*REQUIRE\s+(.*)`)
+	// MariaDB and MySQL 5.6 put a WITH clause after the REQUIRE clause.
+	kRequireRegex = regexp.MustCompile(`.*REQUIRE\s+(.*?)(?:\s+WITH\s+(?:GRANT OPTION|MAX_).*)?$`)
 
 	kGrantRegex = regexp.MustCompile(`\bGRANT OPTION\b|\bADMIN OPTION\b`)
 
