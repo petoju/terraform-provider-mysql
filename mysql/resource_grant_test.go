@@ -679,6 +679,78 @@ func TestParseGrantImportID(t *testing.T) {
 	}
 }
 
+func TestParseGrantFromRowTLSOption(t *testing.T) {
+	tests := []struct {
+		row      string
+		expected string
+	}{
+		{row: "GRANT PROCESS ON *.* TO `jdoe`@`%`", expected: "NONE"},
+		// MariaDB reports the REQUIRE clause of the user before the WITH clause.
+		{row: "GRANT PROCESS ON *.* TO `jdoe`@`%` REQUIRE SSL", expected: "SSL"},
+		{row: "GRANT PROCESS ON *.* TO `jdoe`@`%` REQUIRE SSL WITH GRANT OPTION", expected: "SSL"},
+		{row: "GRANT PROCESS ON *.* TO `jdoe`@`%` REQUIRE X509 WITH MAX_USER_CONNECTIONS 5", expected: "X509"},
+		{row: "GRANT PROCESS ON *.* TO `jdoe`@`%` REQUIRE SUBJECT '/CN=a with b' WITH GRANT OPTION", expected: "SUBJECT '/CN=a with b'"},
+	}
+
+	for _, tt := range tests {
+		grant, err := parseGrantFromRow(tt.row)
+		if err != nil {
+			t.Fatalf("parseGrantFromRow(%q) returned an error: %v", tt.row, err)
+		}
+		if got := grant.(*TablePrivilegeGrant).TLSOption; got != tt.expected {
+			t.Errorf("parseGrantFromRow(%q): TLSOption = %q, want %q", tt.row, got, tt.expected)
+		}
+	}
+}
+
+// MariaDB reports the REQUIRE clause of the user in SHOW GRANTS. It must not
+// cause a diff, and so a replacement of the grant, on each plan.
+func TestAccGrant_mariaDBUserRequiresTLS(t *testing.T) {
+	userName := fmt.Sprintf("jdoe-tls-%d", rand.Intn(100))
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:          func() { testAccPreCheckRequireMariaDB(t) },
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccGrantCheckDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccGrantConfigUserRequiresTLS(userName, ""),
+				Check:  resource.TestCheckResourceAttr("mysql_grant.test", "tls_option", "NONE"),
+			},
+			{
+				Config:            testAccGrantConfigUserRequiresTLS(userName, ""),
+				ResourceName:      "mysql_grant.test",
+				ImportState:       true,
+				ImportStateVerify: true,
+				ImportStateId:     fmt.Sprintf("%v@%%@*@*", userName),
+			},
+			{
+				Config: testAccGrantConfigUserRequiresTLS(userName, `
+  grant      = true
+  tls_option = "SSL"`),
+				Check: resource.TestCheckResourceAttr("mysql_grant.test", "tls_option", "SSL"),
+			},
+		},
+	})
+}
+
+func testAccGrantConfigUserRequiresTLS(userName, grantArgs string) string {
+	return fmt.Sprintf(`
+resource "mysql_user" "test" {
+  user       = "%s"
+  host       = "%%"
+  tls_option = "SSL"
+}
+
+resource "mysql_grant" "test" {
+  user       = mysql_user.test.user
+  host       = mysql_user.test.host
+  database   = "*"
+  privileges = ["PROCESS"]%s
+}
+`, userName, grantArgs)
+}
+
 func TestGrantsCache(t *testing.T) {
 	user := UserOrRole{Name: "jdoe", Host: "%"}
 	cached := &TablePrivilegeGrant{Database: "db", Table: "*", Privileges: []string{"SELECT"}, UserOrRole: user}
